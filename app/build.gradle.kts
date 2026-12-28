@@ -9,8 +9,10 @@ plugins {
     alias(libs.plugins.paparazzi)
 }
 
-// APK de cobro (docs/cobro.md): la cobradora busca el móvil, ve lo que debe
-// cada clave, marca semanas pagadas y suspende o activa. Sin mapas ni GPS.
+// APK de cobro (docs/cobro.md): la cobradora elige el periodo (TAXI PLUS cobra
+// de sábado a viernes), ve la lista por móvil-clave, cobra, imprime el recibo
+// en una impresora de tickets Bluetooth (opcional) y suspende a quien no paga.
+// Sin mapas ni GPS.
 android {
     namespace = "mx.pixel.yallegue.cobro"
     compileSdk = 35
@@ -19,12 +21,15 @@ android {
         applicationId = "mx.pixel.yallegue.cobro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
 
         val brandColor = (project.findProperty("brandColor") as String?) ?: "#e6000b"
         require(Regex("^#[0-9a-fA-F]{6}$").matches(brandColor)) { "brandColor: «$brandColor» no es #rrggbb" }
         buildConfigField("String", "BRAND_COLOR", "\"$brandColor\"")
+        // Nombre en el encabezado del recibo impreso.
+        val brandName = (project.findProperty("brandName") as String?) ?: "TAXI PLUS Coatepec"
+        buildConfigField("String", "BRAND_NAME", "\"${brandName.replace("\"", "")}\"")
         resValue("color", "ic_launcher_bg", brandColor)
     }
 

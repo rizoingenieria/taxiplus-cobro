@@ -7,15 +7,97 @@ option java_multiple_files = true;
 
 // Cobro a conductores (docs/cobro.md). Sólo la cobradora (rol «cobranza», APK
 // de cobro) y los administradores. La cobradora conoce a los conductores sólo
-// por «móvil-clave»: estas respuestas no llevan nombres ni teléfonos.
+// por «móvil-clave»: estas respuestas no llevan teléfonos, y el nombre sólo
+// cuando el conductor no tiene móvil-clave (si no, no habría cómo saber quién es).
 service CobranzaService {
-  // Las claves de un móvil con lo que debe cada una.
-  rpc BuscarMovil(BuscarMovilRequest) returns (MovilCobro);
+  // Cobro por periodo (27 dic 2026; TAXI PLUS cobra de sábado a viernes).
+  // La lista del periodo: quién tuvo algo que pagar, por móvil-clave, con lo
+  // pagado y lo pendiente.
+  rpc ListaCobro(PeriodoCobro) returns (ListaCobroResponse);
+  // Cobra todo lo pendiente de un conductor en el periodo (un pago con folio).
+  rpc Cobrar(CobrarRequest) returns (FilaCobro);
+  // Quita un pago registrado por error: lo que cubría vuelve a quedar pendiente.
+  rpc DeshacerCobro(DeshacerCobroRequest) returns (FilaCobro);
+  // Suspende a todos los que deben algo del periodo (al salir de la app).
+  rpc SuspenderPendientes(PeriodoCobro) returns (SuspenderPendientesResponse);
+
   // Suspender (no recibe ofertas ni asignaciones) o activar a una clave.
   rpc Suspender(SuspenderRequest) returns (ClaveCobro);
-  // Marcar semanas pagadas; deshacer un pago marcado por error.
+
+  // App de cobro anterior (semanas de lunes a domingo). BuscarMovil sólo
+  // consulta; MarcarPagado y DeshacerPago responden «actualiza la app».
+  rpc BuscarMovil(BuscarMovilRequest) returns (MovilCobro);
   rpc MarcarPagado(MarcarSemanasRequest) returns (ClaveCobro);
   rpc DeshacerPago(DeshacerPagoRequest) returns (ClaveCobro);
+}
+
+// Fechas «AAAA-MM-DD» en hora del centro de México, ambas incluidas.
+message PeriodoCobro {
+  string desde = 1;
+  string hasta = 2;
+}
+
+// Un pago registrado (lo que imprime el ticket).
+message PagoCobro {
+  int32 folio = 1;
+  string desde = 2;
+  string hasta = 3;
+  int32 viajes_app = 4;     // viajes que el pasajero pidió en la app o la página
+  int32 viajes_calle = 5;   // cotizaciones de la calle que se volvieron viaje
+  int32 cotizaciones = 6;   // cotizaciones que no se volvieron viaje
+  double importe_app = 7;
+  double importe_calle = 8;
+  double importe_cotizaciones = 9;
+  double total = 10;
+  string cobrado_por = 11;
+  int64 pagado_en = 12;     // unix segundos
+}
+
+// Lo de un conductor en el periodo.
+message FilaCobro {
+  string conductor_id = 1;
+  int32 movil = 2;          // 0 = sin móvil
+  int32 clave = 3;          // 0 = sin clave
+  string nombre = 4;        // sólo si no tiene móvil-clave
+  int32 viajes_app = 5;
+  int32 viajes_calle = 6;
+  int32 cotizaciones = 7;
+  double importe_app = 8;
+  double importe_calle = 9;
+  double importe_cotizaciones = 10;
+  double total = 11;        // lo que generó en el periodo
+  double pagado = 12;       // de eso, lo ya pagado
+  double pendiente = 13;    // total - pagado
+  string estado = 14;       // "pagado" | "pendiente" | "parcial"
+  bool suspendido = 15;
+  repeated PagoCobro pagos = 16; // pagos que cubren algo del periodo, el más reciente primero
+}
+
+message ListaCobroResponse {
+  string desde = 1;
+  string hasta = 2;
+  repeated FilaCobro filas = 3; // por móvil y clave; sin móvil-clave al final, por nombre
+  double total = 4;
+  double cobrado = 5;
+  double pendiente = 6;
+  int32 pagaron = 7;            // filas en «pagado»
+  int32 deben = 8;              // filas en «pendiente» o «parcial»
+}
+
+message CobrarRequest {
+  string conductor_id = 1;
+  string desde = 2;
+  string hasta = 3;
+}
+
+message DeshacerCobroRequest {
+  int32 folio = 1;
+  string desde = 2;  // el periodo de la lista, para devolver la fila
+  string hasta = 3;
+}
+
+message SuspenderPendientesResponse {
+  int32 suspendidos = 1;  // los que se suspendieron ahora
 }
 
 message BuscarMovilRequest {

@@ -17,7 +17,6 @@ import mx.pixel.yallegue.cobro.R
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
-import mx.pixel.yallegue.proto.v1.ClaveCobro
 
 // Colores con contraste alto: la app se usa en la calle, con sol.
 object C {
@@ -69,18 +68,23 @@ private val moneda = NumberFormat.getCurrencyInstance(mx).apply { currency = jav
 
 fun pesos(x: Double): String = moneda.format(x).replace("MX", "")
 
-fun clave(c: ClaveCobro): String = "${c.movil}-${c.clave}"
-
 private val meses = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
-/** «9–15 nov», «27 oct – 2 nov». */
-fun semanaTexto(lunes: String, domingo: String): String = try {
-    val a = LocalDate.parse(lunes)
-    val b = LocalDate.parse(domingo)
-    if (a.month == b.month) "${a.dayOfMonth}–${b.dayOfMonth} ${meses[b.monthValue - 1]}"
-    else "${a.dayOfMonth} ${meses[a.monthValue - 1]} – ${b.dayOfMonth} ${meses[b.monthValue - 1]}"
+private val dias = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
+
+/** «sáb 19 – vie 25 dic», «sáb 27 dic – vie 2 ene». */
+fun periodoTexto(desde: String, hasta: String, conDia: Boolean = true): String = try {
+    val a = LocalDate.parse(desde)
+    val b = LocalDate.parse(hasta)
+    fun dia(d: LocalDate) = if (conDia) "${dias[d.dayOfWeek.value - 1]} ${d.dayOfMonth}" else "${d.dayOfMonth}"
+    when {
+        a == b -> "${dia(a)} ${meses[a.monthValue - 1]} ${a.year}"
+        a.year != b.year -> "${dia(a)} ${meses[a.monthValue - 1]} ${a.year} – ${dia(b)} ${meses[b.monthValue - 1]} ${b.year}"
+        a.month == b.month -> "${dia(a)} – ${dia(b)} ${meses[b.monthValue - 1]}"
+        else -> "${dia(a)} ${meses[a.monthValue - 1]} – ${dia(b)} ${meses[b.monthValue - 1]}"
+    }
 } catch (_: Exception) {
-    "$lunes – $domingo"
+    "$desde – $hasta"
 }
 
 fun cuenta(n: Int, uno: String, varios: String) = if (n == 1) "1 $uno" else "$n $varios"

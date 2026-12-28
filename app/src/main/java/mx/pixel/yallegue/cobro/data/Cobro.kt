@@ -8,15 +8,16 @@ import mx.pixel.yallegue.proto.v1.AuthServiceGrpcKt.AuthServiceCoroutineStub
 import mx.pixel.yallegue.proto.v1.ClaveCobro
 import mx.pixel.yallegue.proto.v1.CobranzaServiceGrpcKt.CobranzaServiceCoroutineStub
 import mx.pixel.yallegue.proto.v1.EnrollOperatorTotpResponse
+import mx.pixel.yallegue.proto.v1.FilaCobro
+import mx.pixel.yallegue.proto.v1.ListaCobroResponse
 import mx.pixel.yallegue.proto.v1.LoginOperatorResponse
-import mx.pixel.yallegue.proto.v1.MovilCobro
 import mx.pixel.yallegue.proto.v1.VerifyOtpResponse
-import mx.pixel.yallegue.proto.v1.buscarMovilRequest
+import mx.pixel.yallegue.proto.v1.cobrarRequest
 import mx.pixel.yallegue.proto.v1.confirmOperatorTotpRequest
-import mx.pixel.yallegue.proto.v1.deshacerPagoRequest
+import mx.pixel.yallegue.proto.v1.deshacerCobroRequest
 import mx.pixel.yallegue.proto.v1.enrollOperatorTotpRequest
 import mx.pixel.yallegue.proto.v1.loginOperatorRequest
-import mx.pixel.yallegue.proto.v1.marcarSemanasRequest
+import mx.pixel.yallegue.proto.v1.periodoCobro
 import mx.pixel.yallegue.proto.v1.refreshTokenRequest
 import mx.pixel.yallegue.proto.v1.suspenderRequest
 import mx.pixel.yallegue.proto.v1.verifyOperatorTotpRequest
@@ -24,7 +25,7 @@ import mx.pixel.yallegue.proto.v1.verifyOperatorTotpRequest
 /** La sesión venció o la cuenta ya no es de cobranza: hay que volver a entrar. */
 class SesionTerminada(msg: String) : Exception(msg)
 
-/** Acceso (usuario, contraseña y código de 6 dígitos) y llamadas de cobro. */
+/** Acceso (usuario, contraseña y código de 6 dígitos) y llamadas de cobro por periodo. */
 class Cobro(private val sesion: Sesion) {
     private val tokens = Tokens()
     private val red = Red(tokens)
@@ -72,17 +73,23 @@ class Cobro(private val sesion: Sesion) {
         sesion.borrar()
     }
 
-    suspend fun buscar(movil: Int): MovilCobro = conSesion { cobranza.buscarMovil(buscarMovilRequest { this.movil = movil }) }
+    /** Todos los que generaron cuota en el periodo, por móvil y clave. */
+    suspend fun lista(desde: String, hasta: String): ListaCobroResponse =
+        conSesion { cobranza.listaCobro(periodoCobro { this.desde = desde; this.hasta = hasta }) }
+
+    /** Cobra lo pendiente del periodo; la fila trae el pago nuevo primero. */
+    suspend fun cobrar(id: String, desde: String, hasta: String): FilaCobro =
+        conSesion { cobranza.cobrar(cobrarRequest { conductorId = id; this.desde = desde; this.hasta = hasta }) }
+
+    suspend fun deshacer(folio: Int, desde: String, hasta: String): FilaCobro =
+        conSesion { cobranza.deshacerCobro(deshacerCobroRequest { this.folio = folio; this.desde = desde; this.hasta = hasta }) }
 
     suspend fun suspender(id: String, si: Boolean): ClaveCobro =
         conSesion { cobranza.suspender(suspenderRequest { conductorId = id; suspendido = si }) }
 
-    /** semanas vacía = todas las pendientes. */
-    suspend fun pagar(id: String, semanas: List<String>): ClaveCobro =
-        conSesion { cobranza.marcarPagado(marcarSemanasRequest { conductorId = id; this.semanas.addAll(semanas) }) }
-
-    suspend fun deshacer(id: String, semana: String): ClaveCobro =
-        conSesion { cobranza.deshacerPago(deshacerPagoRequest { conductorId = id; this.semana = semana }) }
+    /** Suspende a los que no pagaron todo el periodo; devuelve cuántos. */
+    suspend fun suspenderPendientes(desde: String, hasta: String): Int =
+        conSesion { cobranza.suspenderPendientes(periodoCobro { this.desde = desde; this.hasta = hasta }).suspendidos }
 
     /** Si el token venció, se renueva una vez y se repite la llamada. */
     private suspend fun <T> conSesion(llamada: suspend () -> T): T {
