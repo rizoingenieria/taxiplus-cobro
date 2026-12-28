@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package yallegue.v1;
+
+option java_package = "mx.pixel.yallegue.proto.v1";
+option java_multiple_files = true;
+
+// Cobro a conductores (docs/cobro.md). Sólo la cobradora (rol «cobranza», APK
+// de cobro) y los administradores. La cobradora conoce a los conductores sólo
+// por «móvil-clave»: estas respuestas no llevan nombres ni teléfonos.
+service CobranzaService {
+  // Las claves de un móvil con lo que debe cada una.
+  rpc BuscarMovil(BuscarMovilRequest) returns (MovilCobro);
+  // Suspender (no recibe ofertas ni asignaciones) o activar a una clave.
+  rpc Suspender(SuspenderRequest) returns (ClaveCobro);
+  // Marcar semanas pagadas; deshacer un pago marcado por error.
+  rpc MarcarPagado(MarcarSemanasRequest) returns (ClaveCobro);
+  rpc DeshacerPago(DeshacerPagoRequest) returns (ClaveCobro);
+}
+
+message BuscarMovilRequest {
+  int32 movil = 1;
+}
+
+// Lo de una semana, de lunes a domingo (hora del centro de México).
+message SemanaCobro {
+  string lunes = 1;        // «2026-11-09»
+  string domingo = 2;      // «2026-11-15»
+  int32 viajes = 3;
+  int32 cotizaciones = 4;  // las que no se volvieron viaje
+  double plataforma = 5;
+  double asociacion = 6;
+  double total = 7;
+  bool pagada = 8;
+  int64 pagado_en = 9;
+  string cobrado_por = 10;
+  bool en_curso = 11;      // la semana de hoy: todavía no se cobra
+}
+
+message ClaveCobro {
+  string conductor_id = 1;
+  int32 movil = 2;
+  int32 clave = 3;
+  bool suspendido = 4;
+  int64 suspendido_en = 5;
+  double debe = 6;                  // semanas terminadas sin pagar
+  repeated SemanaCobro pendientes = 7;  // la más antigua primero
+  SemanaCobro en_curso = 8;
+  repeated SemanaCobro pagadas = 9; // las últimas, la más reciente primero
+  bool activo = 10;                 // false = dado de baja en el catálogo
+}
+
+message MovilCobro {
+  int32 movil = 1;
+  string numero_economico = 2;
+  repeated ClaveCobro claves = 3;
+}
+
+message SuspenderRequest {
+  string conductor_id = 1;
+  bool suspendido = 2;
+}
+
+message MarcarSemanasRequest {
+  string conductor_id = 1;
+  repeated string semanas = 2; // lunes de cada semana; vacío = todas las pendientes
+}
+
+message DeshacerPagoRequest {
+  string conductor_id = 1;
+  string semana = 2;
+}

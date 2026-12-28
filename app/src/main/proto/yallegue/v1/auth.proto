@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package yallegue.v1;
+
+option java_package = "mx.pixel.yallegue.proto.v1";
+option java_multiple_files = true;
+
+service AuthService {
+  rpc RequestOtp(RequestOtpRequest) returns (RequestOtpResponse);
+  rpc VerifyOtp(VerifyOtpRequest) returns (VerifyOtpResponse);
+  rpc RefreshToken(RefreshTokenRequest) returns (VerifyOtpResponse);
+
+  // Acceso por WhatsApp (pasajeros). La persona le escribe al número del
+  // negocio; el bot le contesta con un código y un enlace de un solo uso, y la
+  // app canjea cualquiera de los dos. El número sale del remitente que
+  // WhatsApp ya autenticó: nadie lo escribe.
+  rpc WhatsAppLoginInfo(WhatsAppLoginInfoRequest) returns (WhatsAppLoginInfoResponse);
+  rpc RedeemWhatsAppLogin(RedeemWhatsAppLoginRequest) returns (VerifyOtpResponse);
+  // El enlace abierto en un navegador que no lo pidió (Safari frente a la PWA
+  // instalada en iPhone; el teléfono cuando se pidió en la computadora) no
+  // canjea: aprueba. El navegador que lo pidió espera con su clave y entra.
+  rpc ApproveWhatsAppLogin(ApproveWhatsAppLoginRequest) returns (ApproveWhatsAppLoginResponse);
+  rpc PollWhatsAppLogin(PollWhatsAppLoginRequest) returns (PollWhatsAppLoginResponse);
+
+  // Acceso de conductores con código de la central. El operador genera en
+  // Despacho un código de un solo uso (vence en 24 h) para un conductor; el
+  // conductor lo escribe en su app y entra, sin SMS ni WhatsApp. Generar otro
+  // invalida el anterior. Issue: sólo operador. Redeem: público.
+  rpc IssueConductorAccessCode(IssueConductorAccessCodeRequest) returns (IssueConductorAccessCodeResponse);
+  rpc RedeemConductorAccessCode(RedeemConductorAccessCodeRequest) returns (VerifyOtpResponse);
+
+  // Login de operador (consola de Despacho). Usuario/contraseña, sin OTP.
+  // Reusa VerifyOtpResponse: emite el mismo par access/refresh con rol=operador.
+  rpc LoginOperator(LoginOperatorRequest) returns (LoginOperatorResponse);
+  rpc EnrollOperatorTotp(EnrollOperatorTotpRequest) returns (EnrollOperatorTotpResponse);
+  rpc ConfirmOperatorTotp(ConfirmOperatorTotpRequest) returns (VerifyOtpResponse);
+  rpc VerifyOperatorTotp(VerifyOperatorTotpRequest) returns (VerifyOtpResponse);
+  rpc ResetOperatorTotp(ResetOperatorTotpRequest) returns (ResetOperatorTotpResponse);
+
+  rpc CreateOperador(CreateOperadorRequest) returns (OperadorInfo);
+  rpc UpdateOperador(UpdateOperadorRequest) returns (OperadorInfo);
+  rpc ListOperadores(ListOperadoresRequest) returns (ListOperadoresResponse);
+}
+
+message RequestOtpRequest {
+  enum Channel {
+    CHANNEL_UNSPECIFIED = 0;
+    CHANNEL_WHATSAPP = 1;
+    CHANNEL_SMS = 2;
+  }
+  string phone = 1;
+  Channel channel = 2;
+}
+
+message RequestOtpResponse {
+  string challenge_id = 1;
+  int32 expires_in = 2;
+}
+
+message VerifyOtpRequest {
+  string challenge_id = 1;
+  string code = 2;
+  // La app del pasajero lo manda en true: la sesión es de pasajero aunque el
+  // teléfono también sea de un conductor (activo o dado de baja). Sin él, un
+  // teléfono de conductor recibe sesión de conductor (compatibilidad).
+  bool pasajero = 3;
+}
+
+message VerifyOtpResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+  int32 expires_in = 3;
+}
+
+message RefreshTokenRequest {
+  string refresh_token = 1;
+}
+
+message WhatsAppLoginInfoRequest {}
+
+message WhatsAppLoginInfoResponse {
+  bool enabled = 1;      // false: este servidor no tiene el acceso por WhatsApp
+  string number = 2;     // número del negocio, dígitos E.164 sin «+» (para wa.me)
+  string text = 3;       // inicio del mensaje; la app le agrega « Clave: XXXX-XXXX»
+  int32 code_length = 4; // dígitos del código
+}
+
+// Exactamente uno de code / link_token, siempre con browser_key.
+message RedeemWhatsAppLoginRequest {
+  string code = 1;        // el código que llegó por WhatsApp
+  string link_token = 2;  // lo que trae el enlace (#entrar=…)
+  // Clave aleatoria que el navegador generó y mandó dentro del mensaje de
+  // WhatsApp. El código sólo se canjea en el navegador que lo pidió.
+  string browser_key = 3;
+}
+
+message ApproveWhatsAppLoginRequest {
+  string link_token = 1;  // lo que trae el enlace (#entrar=…)
+}
+
+message ApproveWhatsAppLoginResponse {
+  string phone_last4 = 1; // para decir «entrará el número que termina en …»
+}
+
+message PollWhatsAppLoginRequest {
+  string browser_key = 1;
+}
+
+enum WhatsAppLoginWait {
+  WHATSAPP_LOGIN_WAIT_UNSPECIFIED = 0;
+  WHATSAPP_LOGIN_WAIT_NONE        = 1; // no hay acceso pedido con esa clave (aún no llega el mensaje, o venció)
+  WHATSAPP_LOGIN_WAIT_PENDING     = 2; // ya se envió el enlace; falta tocarlo
+  WHATSAPP_LOGIN_WAIT_READY       = 3; // aprobado: session trae la sesión
+}
+
+message PollWhatsAppLoginResponse {
+  WhatsAppLoginWait state = 1;
+  VerifyOtpResponse session = 2; // sólo con READY
+}
+
+message LoginOperatorRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message OperadorInfo {
+  string id = 1;
+  string username = 2;
+  string nombre = 3;
+  string rol = 4;      // admin | despacho | socio | cobranza
+  bool activo = 5;
+  string dueno_id = 6;      // sólo socios: el dueño (catálogo) cuyas unidades ve
+  string dueno_nombre = 7;
+}
+message CreateOperadorRequest {
+  string username = 1;
+  string nombre = 2;
+  string password = 3;
+  string rol = 4;
+  string dueno_id = 5;      // requerido si rol = socio
+}
+message UpdateOperadorRequest {
+  string id = 1;
+  string nombre = 2;
+  string rol = 3;
+  bool activo = 4;
+  string new_password = 5; // vacío = no cambiar
+  string dueno_id = 6;      // requerido si rol = socio
+}
+message ListOperadoresRequest {
+  string query = 1;
+  bool include_inactive = 2;
+}
+message ListOperadoresResponse {
+  repeated OperadorInfo operadores = 1;
+}
+
+// --- 2FA (TOTP) de operadores ---
+enum OperatorChallengeKind {
+  OPERATOR_CHALLENGE_KIND_UNSPECIFIED = 0;
+  OPERATOR_CHALLENGE_KIND_ENROLL_TOTP = 1; // aún no enrola: debe enrolar
+  OPERATOR_CHALLENGE_KIND_VERIFY_TOTP = 2; // 2FA activo: debe dar código
+}
+
+message LoginOperatorResponse {
+  string challenge_id = 1;
+  OperatorChallengeKind kind = 2;
+  VerifyOtpResponse tokens = 3; // solo break-glass (cuenta de recuperación)
+}
+
+message EnrollOperatorTotpRequest {
+  string challenge_id = 1;
+}
+
+message EnrollOperatorTotpResponse {
+  string otpauth_uri = 1;
+  string secret_base32 = 2;
+}
+
+message ConfirmOperatorTotpRequest {
+  string challenge_id = 1;
+  string code = 2;
+}
+
+message VerifyOperatorTotpRequest {
+  string challenge_id = 1;
+  string code = 2;
+}
+
+message ResetOperatorTotpRequest {
+  string operator_id = 1;
+}
+
+message ResetOperatorTotpResponse {
+  bool ok = 1;
+}
+
+message IssueConductorAccessCodeRequest {
+  string conductor_id = 1;
+}
+
+message IssueConductorAccessCodeResponse {
+  string code = 1;             // "K7M2-QX9P" (se acepta sin guion y en minúsculas)
+  int64 expires_at = 2;        // epoch s
+  string conductor_nombre = 3;
+}
+
+message RedeemConductorAccessCodeRequest {
+  string code = 1;
+}

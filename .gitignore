@@ -1,0 +1,61 @@
+# Gradle y compilaci¢n
+.gradle/
+.kotlin/
+**/build/
+.gradletasknamecache
+
+# Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+.navigation/
+
+# Rutas propias de cada computadora
+local.properties
+
+# Firma: la llave y sus contrase¤as nunca van al repositorio
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+firma.properties
+signing.properties
+
+# Salidas firmadas: nunca al repositorio
+app/release/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Secretos
+.env
+.env.*
+
+# Bit coras y basura de java
+*.log
+hs_err_pid*
+replay_pid*
+
+# Sistemas operativos
+.DS_Store
+._*
+Thumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# El wrapper de Gradle si va
+!gradle/wrapper/gradle-wrapper.jar
+
+
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+
